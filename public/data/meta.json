@@ -1,8 +1,8 @@
 {
- "built": "2026-11-07T11:58:29+00:00",
- "rentMonth": "2026-09",
- "rentMonthNI": "2026-07",
- "piprPublished": "21 October 2026",
+ "built": "2026-11-19T14:30:17+00:00",
+ "rentMonth": "2026-10",
+ "rentMonthNI": "2026-08",
+ "piprPublished": "18 November 2026",
  "percentiles": [
   5,
   25,
@@ -12,39 +12,39 @@
  ],
  "scale": {
   "r0": [
-   687,
-   806,
-   984,
-   1340,
-   1998
+   692,
+   801,
+   991,
+   1348,
+   2003
   ],
   "r1": [
-   490,
+   491,
    563,
-   693,
-   922,
-   1589
+   694,
+   932,
+   1593
   ],
   "r2": [
-   631,
-   738,
-   885,
-   1199,
-   1956
+   632,
+   726,
+   887,
+   1205,
+   1963
   ],
   "r3": [
    754,
-   932,
-   1073,
-   1455,
-   2261
+   923,
+   1074,
+   1459,
+   2270
   ],
   "r4": [
-   1059,
-   1329,
-   1587,
-   2092,
-   3196
+   1054,
+   1334,
+   1596,
+   2099,
+   3212
   ]
  },
  "counts": {
@@ -81,8 +81,8 @@
   {
    "name": "ONS Price Index of Private Rents, UK: monthly price statistics",
    "page": "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics",
-   "url": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/21october2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx",
-   "edition": "21october2026"
+   "url": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/18november2026/priceindexofprivaterentsukmonthlypricestatistics10.xlsx",
+   "edition": "18november2026"
   },
   {
    "name": "OS Code-Point Open (GB)",
@@ -111,5 +111,5 @@
    "layer": "WD_MAY_2026_UK_NC"
   }
  ],
- "fetched": "2026-11-07T11:41:00+00:00"
+ "fetched": "2026-11-19T14:29:06+00:00"
 }
