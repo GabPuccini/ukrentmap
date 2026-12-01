@@ -88,6 +88,13 @@ export default function About({ meta, onClose }: { meta: Meta; onClose: () => vo
           postcode data isn&apos;t open.
         </p>
 
+        <h3>Counties</h3>
+        <p>
+          The darker lines and the names you see when zoomed out are ceremonial counties: England&apos;s 48 (Greater Manchester, Kent,
+          Greater London…), the 8 preserved counties of Wales and Scotland&apos;s lieutenancy areas, from OS Boundary-Line. Each
+          popup gives the district&apos;s county, the one holding most of its postcodes, and names a second if it has at least a tenth.
+        </p>
+
         <h3>Walking distance</h3>
         <p>
           The walking-person button finds the shortest walking route between two postcodes, on streets, footpaths, parks, towpaths and

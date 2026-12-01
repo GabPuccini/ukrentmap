@@ -335,6 +335,22 @@ input {
   align-items: center;
   gap: 6px;
 }
+.county-key {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 2px solid #1a1a1a;
+  margin: 0 2px 0 12px;
+  vertical-align: middle;
+}
+.pp-county {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.pp-county b {
+  color: var(--ink);
+  font-weight: 600;
+}
 .sw {
   display: inline-block;
   width: 12px;

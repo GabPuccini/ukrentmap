@@ -1,5 +1,5 @@
 import { colourFor, ETHNIC_COLOURS, textOn } from "./colors";
-import { COUNTRY, monthName, pounds } from "./format";
+import { COUNTRY, countyName, monthName, pounds } from "./format";
 import {
   BED_KEYS,
   BED_LABEL,
@@ -147,6 +147,15 @@ export function districtPopup(
     el("div", "pp-head", el("span", "pp-code", code), el("span", "pp-country", COUNTRY[d.cy])),
     d.w.length ? el("div", "pp-name", d.w.join(", ")) : null,
     el("div", "pp-la", d.la),
+    d.ct
+      ? el(
+          "div",
+          "pp-county",
+          "County: ",
+          el("b", undefined, countyName(d.ct)),
+          d.cts?.length ? ` (also ${d.cts.map(([n, p]) => `${countyName(n)} ${p}%`).join(", ")})` : "",
+        )
+      : null,
     headline(area, beds, meta, cvd, `ONS publishes no rent figure for ${areaName}. Shown grey rather than guessed.`),
     area?.m ? rentTable(area, beds) : null,
     el(

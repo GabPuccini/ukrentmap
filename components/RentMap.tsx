@@ -48,6 +48,7 @@ function buildStyle(meta: Meta, beds: Beds, cvd: boolean): StyleSpecification {
       labels: { type: "geojson", data: asset("/data/labels.geojson") },
       ni: { type: "geojson", data: asset("/data/ni.geojson") },
       // One point for the NI label: a polygon label would repeat in every tile.
+      "county-labels": { type: "geojson", data: asset("/data/county-labels.geojson") },
       "ni-point": { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [-6.72, 54.6] } } },
       walk: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
@@ -72,6 +73,19 @@ function buildStyle(meta: Meta, beds: Beds, cvd: boolean): StyleSpecification {
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.1, 8, 0.35, 11, 0.8, 13, 1.3],
         },
       },
+      // County borders: darker and heavier than district borders.
+      {
+        id: "county-line",
+        type: "line",
+        source: "districts",
+        "source-layer": "counties",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": "#1a1a1a",
+          "line-opacity": 0.75,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 7, 1.3, 10, 2, 13, 2.8],
+        },
+      },
       {
         id: "district-hover",
         type: "line",
@@ -91,6 +105,36 @@ function buildStyle(meta: Meta, beds: Beds, cvd: boolean): StyleSpecification {
           "text-size": ["interpolate", ["linear"], ["zoom"], 4, 9, 8, 13],
         },
         paint: { "text-color": "#333", "text-halo-color": "rgba(255,255,255,0.8)", "text-halo-width": 1.2 },
+      },
+      // County names when zoomed out; they give way to district codes from zoom 8.
+      {
+        id: "county-labels",
+        type: "symbol",
+        source: "county-labels",
+        maxzoom: 9.5,
+        layout: {
+          "text-field": [
+            "match",
+            ["get", "n"],
+            "City and County of the City of London",
+            "City of London",
+            ["get", "n"],
+          ],
+          "text-font": ["Noto Sans Medium"],
+          "text-transform": "uppercase",
+          "text-letter-spacing": 0.06,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 5, 9, 8, 12.5],
+          "text-max-width": 8,
+          "text-padding": 6,
+          // Bigger counties claim their space first.
+          "symbol-sort-key": ["*", -1, ["get", "a"]],
+        },
+        paint: {
+          "text-color": "#1d1d1d",
+          "text-halo-color": "rgba(255,255,255,0.88)",
+          "text-halo-width": 1.6,
+          "text-opacity": ["interpolate", ["linear"], ["zoom"], 8, 1, 9.5, 0],
+        },
       },
       {
         id: "labels",

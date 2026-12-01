@@ -9,6 +9,7 @@ Writes into public/data/:
   districts.pmtiles   postcode district polygons with rents (vector tiles)
   districts.json      per-district popup and search details
   labels.geojson      one label point per district
+  county-labels.geojson  one label point per county
   ni.geojson          Northern Ireland outline (drawn grey, see README)
   meta.json           data months, colour-scale percentiles, sources
   pc/<AREA>.txt       every live GB postcode, for offline search
@@ -252,6 +253,27 @@ def round_coords(obj, nd=5):
     return obj
 
 
+# -------------------------------------------------------------------- counties
+
+
+def load_counties() -> tuple[list[str], np.ndarray]:
+    """Ceremonial counties (scripts/data/counties.geojson, from build_counties.py), in BNG metres."""
+    d = json.loads((ROOT / "scripts" / "data" / "counties.geojson").read_text())
+    names = [f["properties"]["name"] for f in d["features"]]
+    geoms = np.array([shapely.from_geojson(json.dumps(f["geometry"])) for f in d["features"]])
+    return names, geoms
+
+
+def county_borders(geoms: np.ndarray):
+    """Borders between neighbouring counties only: the coastline is already drawn."""
+    tree = shapely.STRtree(geoms)
+    a, b = tree.query(geoms, predicate="intersects")
+    keep = a < b
+    lines = shapely.intersection(shapely.boundary(geoms[a[keep]]), shapely.boundary(geoms[b[keep]]))
+    parts = [p for p in shapely.get_parts(lines) if p.geom_type == "LineString" and p.length > 0]
+    return shapely.line_merge(shapely.union_all(parts))
+
+
 # --------------------------------------------------------------------- safety net
 
 
@@ -310,6 +332,10 @@ def main() -> int:
     scot = df.cy == "S92000003"
     df.loc[scot, "ra"] = assign_points(df.loc[scot, ["e", "n"]].to_numpy(), brma_geoms, brma_codes)
 
+    log("placing postcodes in counties")
+    county_names, county_geoms = load_counties()
+    df["ct"] = assign_points(df[["e", "n"]].to_numpy(), list(county_geoms), county_names)
+
     # ------------------------------------------------------------- districts
     log("summarising districts")
 
@@ -322,7 +348,7 @@ def main() -> int:
             out[d].append((v, n))
         return out
 
-    ra_r, la_r, wc_r, cy_r = ranked("ra"), ranked("dc"), ranked("wc"), ranked("cy")
+    ra_r, la_r, wc_r, cy_r, ct_r = ranked("ra"), ranked("dc"), ranked("wc"), ranked("cy"), ranked("ct")
     districts: dict[str, dict] = {}
     for d, k in df.groupby("out").size().items():
         wards: list[str] = []
@@ -339,7 +365,12 @@ def main() -> int:
             "la": lad_names.get(la, la),
             "w": wards,
             "ra": ra_r[d][0][0],
+            "ct": ct_r[d][0][0],
         }
+        # A second county holding at least a tenth of the postcodes is named too.
+        other = [[n, round(100 * c / k)] for n, c in ct_r[d][1:2] if c / k >= 0.1]
+        if other:
+            info["cts"] = other
         if len(ra_r[d]) > 1:
             info["sh"] = [
                 [rents.get(code, {}).get("name") or lad_names.get(code, code), round(100 * c / k)]
@@ -404,16 +435,35 @@ def main() -> int:
             "features": [{"type": "Feature", "properties": {}, "geometry": round_coords(shapely.geometry.mapping(ni), 4)}],
         }, separators=(",", ":")))
 
+    log("county borders and labels")
+    borders = to_wgs84(county_borders(county_geoms))
+    cb = WORK / "county-borders.geojson"
+    cb.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "properties": {}, "geometry": round_coords(shapely.geometry.mapping(borders))}],
+    }, separators=(",", ":")))
+    clabels = []
+    for name, g in zip(county_names, county_geoms):
+        biggest = max(shapely.get_parts(g), key=lambda p: p.area)
+        lp = shapely.ops.polylabel(biggest, tolerance=200)
+        lng, lat = TO_WGS84.transform(lp.x, lp.y)
+        clabels.append({
+            "type": "Feature",
+            "properties": {"n": name, "a": round(g.area / 1e6)},
+            "geometry": {"type": "Point", "coordinates": [round(lng, 4), round(lat, 4)]},
+        })
+    (OUT / "county-labels.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": clabels}, separators=(",", ":")))
+
     log("tiling with tippecanoe")
     tiles = OUT / "districts.pmtiles"
     subprocess.run([
         "tippecanoe", "-o", str(tiles), "--force", "--quiet",
-        "-l", "districts", "-n", "UK postcode districts",
+        "-L", f"counties:{cb}", "-n", "UK postcode districts and county borders",
         "-Z4", "-z12",
         "--detect-shared-borders", "--no-tiny-polygon-reduction",
         "--no-feature-limit", "--no-tile-size-limit",
         "--simplification=4",
-        str(gj),
+        "-L", f"districts:{gj}",
     ], check=True)
     log(f"districts.pmtiles {tiles.stat().st_size / 1e6:.1f} MB")
 
