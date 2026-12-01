@@ -1,11 +1,12 @@
 "use client";
 
-import type { GeoJSONSource, LngLatBoundsLike, Map as MLMap, Popup, StyleSpecification } from "maplibre-gl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { FilterSpecification, GeoJSONSource, LngLatBoundsLike, Map as MLMap, Popup, StyleSpecification } from "maplibre-gl";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fillColor, NO_DATA } from "@/lib/colors";
 import { BASE, LABEL_ZOOM, MAX_BOUNDS, MAX_ZOOM, MIN_ZOOM, UK_BOUNDS, asset } from "@/lib/config";
 import { monthName, pounds } from "@/lib/format";
-import { districtPopup, niPopup } from "@/lib/popup";
+import { countyPopup, districtPopup, niPopup } from "@/lib/popup";
+import { buildCounties, matchCounties, type County } from "@/lib/counties";
 import { resolve } from "@/lib/search";
 import { BED_LABEL, RENT_INDEX, type Beds, type DistrictData, type EthnicityData, type Meta } from "@/lib/types";
 import About from "./About";
@@ -13,6 +14,7 @@ import Controls from "./Controls";
 import SearchBox from "./SearchBox";
 import UpdateToast from "./UpdateToast";
 import WalkPanel from "./WalkPanel";
+import CountyBox from "./CountyBox";
 import type { WalkRoute } from "@/lib/walk/router";
 
 declare global {
@@ -38,6 +40,9 @@ function writePref(key: string, value: string) {
     /* private mode or storage blocked: the preference just isn't remembered */
   }
 }
+
+/** A filter that matches no district. */
+const NO_DISTRICT: FilterSpecification = ["==", ["get", "c"], "~none"];
 
 function buildStyle(meta: Meta, beds: Beds, cvd: boolean): StyleSpecification {
   return {
@@ -72,6 +77,15 @@ function buildStyle(meta: Meta, beds: Beds, cvd: boolean): StyleSpecification {
           "line-color": "rgba(30,30,30,0.32)",
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.1, 8, 0.35, 11, 0.8, 13, 1.3],
         },
+      },
+      // Dims everything outside a county picked in search, so it stands out.
+      {
+        id: "county-dim",
+        type: "fill",
+        source: "districts",
+        "source-layer": "districts",
+        filter: NO_DISTRICT,
+        paint: { "fill-color": "#ffffff", "fill-opacity": 0.62 },
       },
       // County borders: darker and heavier than district borders.
       {
@@ -234,12 +248,20 @@ export default function RentMap() {
   const [failed, setFailed] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [walkOpen, setWalkOpen] = useState(false);
+  const [countyLabels, setCountyLabels] = useState<GeoJSON.FeatureCollection | null>(null);
+  const counties = useMemo(() => (data ? buildCounties(data, countyLabels) : []), [data, countyLabels]);
+  const countiesRef = useRef<County[]>([]);
+  /** the county picked in search: highlighted on the map, summarised under the search bar */
+  const [selCounty, setSelCounty] = useState<string | null>(null);
+  countiesRef.current = counties;
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const state = useRef({ beds, cvd, meta, data, eth });
   state.current = { beds, cvd, meta, data, eth };
   const niBounds = useRef<LngLatBoundsLike | null>(null);
   /** what the open popup shows, so it can be redrawn when the bedroom count or colours change */
-  const popupContent = useRef<{ kind: "d"; code: string } | { kind: "ni"; district: string | null; label: string | null } | null>(null);
+  const popupContent = useRef<
+    { kind: "d"; code: string } | { kind: "ni"; district: string | null; label: string | null } | { kind: "county"; name: string } | null
+  >(null);
 
   // Preferences.
   useEffect(() => {
@@ -259,6 +281,10 @@ export default function RentMap() {
         setData(d);
       })
       .catch(() => setFailed("Couldn't load the map data. Check your connection and reload."));
+    fetch(`${BASE}/data/county-labels.geojson`)
+      .then((r) => (r.ok ? (r.json() as Promise<GeoJSON.FeatureCollection>) : null))
+      .then(setCountyLabels)
+      .catch(() => {});
     // Census figures are only needed for popups, so they load in the background.
     fetch(`${BASE}/data/ethnicity.json`)
       .then((r) => (r.ok ? (r.json() as Promise<EthnicityData>) : Promise.reject(r.status)))
@@ -277,6 +303,10 @@ export default function RentMap() {
     const { meta: m, data: d, beds: b, cvd: c, eth: e } = state.current;
     const pc = popupContent.current;
     if (!m || !d || !pc) return null;
+    if (pc.kind === "county") {
+      const county = countiesRef.current.find((x) => x.name === pc.name);
+      return county ? countyPopup(county, d, m, b, c) : null;
+    }
     return pc.kind === "d" ? districtPopup(pc.code, d, m, b, c, e) : niPopup(pc.district, pc.label, d, m, b, c);
   }, []);
 
@@ -438,7 +468,15 @@ export default function RentMap() {
       const map = mapRef.current;
       const d = state.current.data;
       if (!map || !d) return "The map is still loading.";
+      const matches = matchCounties(q, countiesRef.current);
+      if (matches.length > 1) return `Several counties match: ${matches.map((c) => c.label).join(", ")}. Pick one from the list.`;
+      if (matches.length === 1) {
+        closePopup();
+        setSelCounty(matches[0].name);
+        return null;
+      }
       const hit = await resolve(q, d);
+      if (hit.kind !== "error") setSelCounty(null);
       if (hit.kind === "error") return hit.message;
       closePopup();
       const { offsetY } = popupLayout(map);
@@ -461,6 +499,27 @@ export default function RentMap() {
     },
     [closePopup, showPopup],
   );
+
+  // Highlight the picked county and fit it into the space between the
+  // header (now including the county strip) and the key.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const c = counties.find((x) => x.name === selCounty);
+    map.setFilter("county-dim", c ? ["!", ["in", ["get", "c"], ["literal", c.districts]]] : NO_DISTRICT);
+    if (!c) return;
+    const frame = requestAnimationFrame(() => {
+      const box = map.getContainer().getBoundingClientRect();
+      const top = (document.querySelector(".top")?.getBoundingClientRect().bottom ?? box.top) - box.top + 16;
+      const bottom = box.bottom - (document.querySelector(".panel")?.getBoundingClientRect().top ?? box.bottom) + 16;
+      map.fitBounds([[c.bbox[0], c.bbox[1]], [c.bbox[2], c.bbox[3]]], {
+        padding: { top, bottom, left: 20, right: 20 },
+        maxZoom: 11,
+        duration: 1400,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selCounty, counties, ready]);
 
   const showRoute = useCallback(
     (route: WalkRoute, from: string, to: string) => {
@@ -492,6 +551,7 @@ export default function RentMap() {
   );
 
   const toggleWalk = () => {
+    setSelCounty(null);
     if (walkOpen) {
       (mapRef.current?.getSource("walk") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: [] });
     }
@@ -535,7 +595,24 @@ export default function RentMap() {
             i
           </button>
         </div>
-        {walkOpen ? <WalkPanel data={data} onRoute={showRoute} /> : <SearchBox onSearch={search} disabled={!ready} />}
+        {walkOpen ? <WalkPanel data={data} onRoute={showRoute} /> : <SearchBox onSearch={search} disabled={!ready} suggest={(q) => matchCounties(q, counties).map((c) => c.label)} />}
+        {!walkOpen && selCounty && data && meta && counties.find((x) => x.name === selCounty) && (
+          <CountyBox
+            county={counties.find((x) => x.name === selCounty)!}
+            data={data}
+            meta={meta}
+            beds={beds}
+            cvd={cvd}
+            onDetails={() => {
+              const c = counties.find((x) => x.name === selCounty);
+              if (c) showPopup(c.at, { kind: "county", name: c.name }, true);
+            }}
+            onClose={() => {
+              closePopup();
+              setSelCounty(null);
+            }}
+          />
+        )}
       </header>
       {scale && <Controls beds={beds} onBeds={chooseBeds} cvd={cvd} onCvd={toggleCvd} stops={scale} percentiles={meta!.percentiles} onAbout={() => setAboutOpen(true)} />}
       {tip && (

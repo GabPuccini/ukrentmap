@@ -1,4 +1,5 @@
 import { colourFor, ETHNIC_COLOURS, textOn } from "./colors";
+import { summarise, type County } from "./counties";
 import { COUNTRY, countyName, monthName, pounds } from "./format";
 import {
   BED_KEYS,
@@ -172,6 +173,69 @@ export function districtPopup(
       : null,
     source(area, meta),
     ethnicitySection(code, eth),
+  );
+  return root;
+}
+
+/**
+ * A county's card: the median rent over its postcode districts for the
+ * chosen bedroom count, its cheapest and dearest rent areas, and all of them.
+ */
+export function countyPopup(c: County, data: DistrictData, meta: Meta, beds: Beds, cvd: boolean): HTMLElement {
+  const root = el("div", "pp");
+  const { median, areas, country } = summarise(c, data, beds);
+  const ranked = areas.filter((a) => a.v != null); // cheapest first
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const bg = colourFor(median, meta.scale[beds], cvd);
+  const big = el("div", "pp-big");
+  big.style.background = bg;
+  big.style.color = textOn(bg);
+  if (median == null) big.append(el("strong", undefined, "No data"));
+  else big.append(el("strong", undefined, pounds(median)), el("span", undefined, ` a month, typical ${BED_LABEL[beds]}`));
+
+  add(
+    root,
+    el("div", "pp-head", el("span", "pp-code", c.label), el("span", "pp-country", `County${country ? " · " + COUNTRY[country] : ""}`)),
+    el("div", "pp-la", `${plural(c.districts.length, "postcode district")}, ${plural(areas.length, "rent area")}`),
+    big,
+    median == null ? el("p", "pp-note", "ONS publishes no rent figure for this county's rent areas. Shown grey rather than guessed.") : null,
+    ranked.length > 1
+      ? el(
+          "p",
+          "pp-area",
+          "Cheapest: ",
+          el("b", undefined, ranked[0].name),
+          ` ${pounds(ranked[0].v)} · Most expensive: `,
+          el("b", undefined, ranked[ranked.length - 1].name),
+          ` ${pounds(ranked[ranked.length - 1].v)}`,
+        )
+      : null,
+  );
+  if (areas.length > 1) {
+    const more = el("details", "eth-more");
+    const t = el("table", "eth-list");
+    const tb = el("tbody");
+    // Most expensive first; areas without a published figure last.
+    for (const a of [...ranked].reverse().concat(areas.filter((x) => x.v == null))) {
+      tb.append(
+        el(
+          "tr",
+          undefined,
+          el("th", undefined, swatch(colourFor(a.v, meta.scale[beds], cvd)), a.name, el("span", "pp-n", ` · ${plural(a.n, "district")}`)),
+          el("td", undefined, pounds(a.v)),
+        ),
+      );
+    }
+    t.append(tb);
+    add(more, el("summary", undefined, `All ${areas.length} rent areas`), t);
+    root.append(more);
+  }
+  root.append(
+    el(
+      "p",
+      "pp-src",
+      `Typical = median of its districts' averages. ONS Price Index of Private Rents, ${monthName(meta.rentMonth)}; districts belong to the county holding most of their postcodes.`,
+    ),
   );
   return root;
 }

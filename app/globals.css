@@ -212,6 +212,96 @@ input {
 .search button:disabled {
   opacity: 0.6;
 }
+.search {
+  position: relative;
+}
+.suggest {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.suggest button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.suggest button span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.suggest button:hover,
+.suggest button.on {
+  background: #e9f1f2;
+}
+.county-box {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 10px;
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.county-box-price {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.county-box-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.county-box-text strong {
+  font-size: 15px;
+}
+.county-box-text small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.county-box-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 13px;
+}
+.county-box-close {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: #eef2f2;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pp-n {
+  color: var(--muted);
+  font-size: 11.5px;
+}
 .search-msg {
   flex-basis: 100%;
   margin: 0;
@@ -669,7 +759,8 @@ input {
 /* Phones in walk mode: the From/To boxes and the result fill the top right,
    so the zoom buttons step aside (pinch to zoom still works). */
 @media (max-width: 719px) {
-  .app:has(.walk) .maplibregl-ctrl-top-right {
+  .app:has(.walk) .maplibregl-ctrl-top-right,
+  .app:has(.county-box) .maplibregl-ctrl-top-right {
     display: none;
   }
 }

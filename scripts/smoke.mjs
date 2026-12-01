@@ -175,6 +175,60 @@ try {
   const popEHall = await page.textContent(".rent-popup");
   check(/County: City of Edinburgh/.test(popEHall), "EH1 popup names its county, City of Edinburgh");
 
+  // County search: suggestions as you type, then a county card with the rest of the map dimmed.
+  await page.fill(".search input", "Gre");
+  await page.waitForSelector(".suggest li", { timeout: 5_000 });
+  const sugg = await page.$$eval(".suggest li", (els) => els.map((e) => e.textContent));
+  check(sugg.some((t) => /Greater London/.test(t)) && sugg.some((t) => /Greater Manchester/.test(t)), `typing "Gre" suggests: ${sugg.join(" | ")}`);
+  await page.click(".suggest li >> text=Greater Manchester");
+  await page.waitForSelector(".county-box", { timeout: 10_000 });
+  await waitIdle();
+  const box = await page.textContent(".county-box");
+  const dim = await page.evaluate(() => JSON.stringify(window.__map.getFilter("county-dim")));
+  const inView = await page.evaluate(() => {
+    const m = window.__map;
+    const p = m.project([-2.24, 53.48]); // central Manchester
+    const top = document.querySelector(".top").getBoundingClientRect().bottom;
+    const bottom = document.querySelector(".panel").getBoundingClientRect().top;
+    return p.y > top && p.y < bottom;
+  });
+  check(/Greater Manchester/.test(box) && /typical 2 bed/.test(box) && /Cheapest .+ Most expensive /.test(box), `county strip: ${box.replace(/×Details$/, "")}`);
+  check(dim.startsWith('["!"') && dim.includes("M14"), "rest of the map dimmed around Greater Manchester");
+  check(inView, "Greater Manchester fits in the clear space between the strip and the key");
+  await page.screenshot({ path: SHOTS + "phone-390-county-search.png" });
+  await page.click(".county-box >> text=Details");
+  await page.waitForFunction(() => document.querySelector(".rent-popup .pp-code")?.textContent === "Greater Manchester", null, { timeout: 20_000 });
+  const gm = await page.textContent(".rent-popup");
+  check(/County · England/.test(gm) && /Cheapest: .+Most expensive: /.test(gm) && /All \d+ rent areas/.test(gm), `Details card: ${gm.match(/\d+ postcode districts, \d+ rent areas/)?.[0]}`);
+  await page.click(".seg button:nth-child(3)");
+  check(/typical 3 bed/.test(await page.textContent(".rent-popup")) && /typical 3 bed/.test(await page.textContent(".county-box")), "card and strip follow the bedroom selector");
+  await page.click(".seg button:nth-child(2)");
+  await page.click(".rent-popup .maplibregl-popup-close-button");
+  check(await page.evaluate(() => JSON.stringify(window.__map.getFilter("county-dim")).startsWith('["!"')), "closing the card keeps the county highlighted");
+  await page.click(".county-box-close");
+  check(
+    (await page.evaluate(() => JSON.stringify(window.__map.getFilter("county-dim")).includes("~none"))) && !(await page.$(".county-box")),
+    "the strip's × clears the county",
+  );
+
+  await page.fill(".search input", "york");
+  await page.click(".search button[type=submit]");
+  await page.waitForSelector(".search-msg", { timeout: 5_000 });
+  const yorkMsg = await page.textContent(".search-msg");
+  const yorkSugg = await page.$$eval(".suggest li", (els) => els.length);
+  check(/Several counties match/.test(yorkMsg) && yorkSugg >= 3, `"york" asks which: ${yorkMsg}`);
+
+  for (const [q, title, extra] of [["Kent", "Kent", /£/], ["city of london", "City of London", /No data/]]) {
+    await page.fill(".search input", q);
+    await page.click(".search button[type=submit]");
+    await page.waitForFunction((t) => document.querySelector(".county-box strong")?.textContent === t, title, { timeout: 20_000 });
+    check(extra.test(await page.textContent(".county-box")), `"${q}" picks ${title}: ${(await page.textContent(".county-box")).replace(/×Details$/, "")}`);
+  }
+  await page.fill(".search input", "M14");
+  await page.click(".search button[type=submit]");
+  await page.waitForFunction(() => document.querySelector(".rent-popup .pp-code")?.textContent === "M14", null, { timeout: 20_000 });
+  check(!(await page.$(".county-box")), "a postcode search after a county clears the county");
+
   // Labels at city zoom, no popup: they fade in and are culled, never piled up.
   await page.click(".rent-popup .maplibregl-popup-close-button");
   await page.evaluate(() => window.__map.jumpTo({ center: [-0.12, 51.51], zoom: 10.2 }));

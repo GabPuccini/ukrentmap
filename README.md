@@ -37,6 +37,10 @@ The repository already contains the built data, so that is all you need. Python 
   to district codes from zoom 8. Each popup says which county the district is in. See [Counties](#counties).
 - Search: a full postcode (`SW1A 1AA`), a sector (`M14 5`) or a district (`CF10`). It flies there and opens the popup. Lookup runs
   on the device against the bundled postcode files. There is no geocoding service.
+- **County search:** type a county, and suggestions appear as you type ("Gre" offers Greater London and Greater Manchester; "york"
+  offers the four Yorkshires). Picking one fits the county into view with the rest of the map dimmed. A strip under the search bar
+  shows its typical rent (the median of its districts' averages, for the chosen bedroom count) and its cheapest and most expensive
+  rent areas. **Details** opens a card listing every rent area in the county. The strip's × clears it.
 - Data month is in the header: **September 2026** for Great Britain, **July 2026** for Northern Ireland (the latest ONS has).
 
 ## Data sources
@@ -121,6 +125,7 @@ drawn as one grey area anyway.
 - **On the map:** only the borders *between* counties are drawn (the coastline already is), darker than district borders, from the
   same vector tiles. County names appear when zoomed out, bigger counties first, and fade out between zoom 8 and 9.5 as the
   district codes fade in.
+- **In search:** see county search above. Counties are built on the device from the district data, so it works offline too.
 - **In the popup:** "County: Greater Manchester". It's the county holding most of the district's postcodes; a second county with at
   least 10% is named too, e.g. "County: Shropshire (also Powys 26%)".
 - **Data:** `npm run data:counties` (`scripts/build_counties.py`) downloads Boundary-Line once (about 800 MB) and writes
@@ -265,6 +270,9 @@ npm run build:pages && npm test
 - the map renders, the header shows the data month, the legend has £ stops, and there's no horizontal scroll
 - search: a postcode opens the right popup with the 1/2/3/4+ breakdown and source; district, NI and unknown postcodes are handled
 - census ethnicity: M14's five groups add up to 100%, EH1 shows Scotland's 2022 census, and NI explains why it has none
+- county search: "Gre" suggests both Greaters; picking Greater Manchester shows the strip, dims the rest and fits the county between
+  the strip and the key; Details opens the card; both follow the bedroom selector; the × clears it; "york" asks which Yorkshire;
+  Kent and City of London (no data) work by name; a postcode search afterwards clears the county
 - counties: borders and names drawn at UK zoom, northern England's counties named at regional zoom, and M14 and EH1 popups
   naming Greater Manchester and City of Edinburgh
 - expected rents and months are read from the built data, so the weekly refresh never breaks the test

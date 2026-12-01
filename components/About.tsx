@@ -93,6 +93,7 @@ export default function About({ meta, onClose }: { meta: Meta; onClose: () => vo
           The darker lines and the names you see when zoomed out are ceremonial counties: England&apos;s 48 (Greater Manchester, Kent,
           Greater London…), the 8 preserved counties of Wales and Scotland&apos;s lieutenancy areas, from OS Boundary-Line. Each
           popup gives the district&apos;s county, the one holding most of its postcodes, and names a second if it has at least a tenth.
+          Type a county in the search bar to see it highlighted with its typical rent.
         </p>
 
         <h3>Walking distance</h3>
