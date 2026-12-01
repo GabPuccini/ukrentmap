@@ -17,4 +17,9 @@ export function monthName(ym: string | null | undefined, short = false): string 
   return `${short ? name.slice(0, 3) : name} ${y}`;
 }
 
+/** County names as people say them. */
+export function countyName(name: string): string {
+  return name === "City and County of the City of London" ? "City of London" : name;
+}
+
 export const COUNTRY: Record<string, string> = { E: "England", W: "Wales", S: "Scotland", N: "Northern Ireland" };

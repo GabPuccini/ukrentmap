@@ -49,6 +49,7 @@ export default function Controls({ beds, onBeds, cvd, onCvd, stops, percentiles,
         </div>
         <div className="legend-nodata">
           <span className="sw" style={{ background: NO_DATA }} /> No data published
+          <span className="county-key" aria-hidden /> County border
         </div>
       </div>
       <p className="attrib">

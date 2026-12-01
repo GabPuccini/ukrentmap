@@ -17,6 +17,16 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const PORT = 4173;
+
+// Expected values come from the data the app was built with, so the weekly
+// data refresh never breaks the test.
+const OUTDIR = new URL("../out/data/", import.meta.url).pathname;
+const META = JSON.parse(await readFile(OUTDIR + "meta.json", "utf8"));
+const DATA = JSON.parse(await readFile(OUTDIR + "districts.json", "utf8"));
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthLong = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const monthShort = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1].slice(0, 3)} ${ym.slice(0, 4)}`;
+const MANC_2BED = "£" + DATA.a[DATA.d.M14.ra].r[2].toLocaleString("en-GB");
 const SHOTS = new URL("../screenshots/", import.meta.url).pathname;
 await mkdir(SHOTS, { recursive: true });
 
@@ -69,7 +79,7 @@ try {
   check(true, "map loaded and rendered");
 
   const header = await page.textContent(".title p");
-  check(/Sep 2026/.test(header ?? ""), `header shows data month: "${header}"`);
+  check((header ?? "").includes(monthShort(META.rentMonth)), `header shows data month: "${header}"`);
 
   const ticks = await page.$$eval(".legend-ticks span", (els) => els.map((e) => e.textContent));
   check(ticks.length === 5 && ticks.every((t) => /£\d/.test(t)), `legend £ stops: ${ticks.join(" | ")}`);
@@ -83,6 +93,18 @@ try {
   check(tiles > 500, `district polygons rendered (${tiles})`);
   await page.screenshot({ path: SHOTS + "phone-390-uk.png" });
 
+  // Counties: borders and names.
+  const counties = await page.evaluate(() => ({
+    lines: window.__map.queryRenderedFeatures({ layers: ["county-line"] }).length,
+    names: window.__map.queryRenderedFeatures({ layers: ["county-labels"] }).map((f) => f.properties.n),
+  }));
+  check(counties.lines > 0 && counties.names.length >= 8, `county borders (${counties.lines}) and names drawn at UK zoom: ${counties.names.slice(0, 6).join(", ")}…`);
+  await page.evaluate(() => window.__map.jumpTo({ center: [-2.3, 53.75], zoom: 6.6 }));
+  await waitIdle();
+  const north = await page.evaluate(() => window.__map.queryRenderedFeatures({ layers: ["county-labels"] }).map((f) => f.properties.n));
+  check(["Greater Manchester", "Lancashire", "West Yorkshire"].every((n) => north.includes(n)), `northern England county names: ${north.join(", ")}`);
+  await page.screenshot({ path: SHOTS + "phone-390-counties.png" });
+
   // Search for a full postcode: Buckingham Palace.
   await page.fill(".search input", "SW1A 1AA");
   await page.click(".search button");
@@ -91,7 +113,7 @@ try {
   const pop = await page.textContent(".rent-popup");
   check(/SW1A/.test(pop) && /Westminster/.test(pop) && /£[\d,]+/.test(pop), "postcode search flies there and opens its popup");
   check(/1 bed.*2 bed.*3 bed.*4\+ bed/s.test(pop), "popup has 1/2/3/4+ bed breakdown");
-  check(/Price Index of Private Rents, September 2026/.test(pop), "popup names source and month");
+  check(pop.includes(`Price Index of Private Rents, ${monthLong(META.rentMonth)}`), `popup names source and month (${monthLong(META.rentMonth)})`);
   await page.screenshot({ path: SHOTS + "phone-390-popup.png" });
 
   // Labels are collision-culled: at London zoom far fewer than exist are drawn, and none overlap.
@@ -126,7 +148,8 @@ try {
   await page.waitForFunction(() => document.querySelector(".rent-popup .pp-code")?.textContent === "M14", null, { timeout: 20_000 });
   await waitIdle();
   const popM = await page.textContent(".rent-popup");
-  check(/Manchester/.test(popM) && /£1,239/.test(popM), "M14 shows Manchester 2-bed £1,239");
+  check(/Manchester/.test(popM) && popM.includes(MANC_2BED), `M14 shows Manchester 2-bed ${MANC_2BED}`);
+  check(/County: Greater Manchester/.test(popM), "M14 popup names its county, Greater Manchester");
   await page.screenshot({ path: SHOTS + "phone-390-manchester.png" });
 
   // Who lives here: census ethnic groups for the district itself.
@@ -149,6 +172,62 @@ try {
   await page.waitForFunction(() => document.querySelector(".rent-popup .pp-code")?.textContent === "EH1", null, { timeout: 20_000 });
   const popEH = await page.textContent(".rent-popup .pp-eth");
   check(/Scotland's Census 2022/.test(popEH) && /White/.test(popEH), "EH1 shows Scotland's Census 2022 figures");
+  const popEHall = await page.textContent(".rent-popup");
+  check(/County: City of Edinburgh/.test(popEHall), "EH1 popup names its county, City of Edinburgh");
+
+  // County search: suggestions as you type, then a county card with the rest of the map dimmed.
+  await page.fill(".search input", "Gre");
+  await page.waitForSelector(".suggest li", { timeout: 5_000 });
+  const sugg = await page.$$eval(".suggest li", (els) => els.map((e) => e.textContent));
+  check(sugg.some((t) => /Greater London/.test(t)) && sugg.some((t) => /Greater Manchester/.test(t)), `typing "Gre" suggests: ${sugg.join(" | ")}`);
+  await page.click(".suggest li >> text=Greater Manchester");
+  await page.waitForSelector(".county-box", { timeout: 10_000 });
+  await waitIdle();
+  const box = await page.textContent(".county-box");
+  const dim = await page.evaluate(() => JSON.stringify(window.__map.getFilter("county-dim")));
+  const inView = await page.evaluate(() => {
+    const m = window.__map;
+    const p = m.project([-2.24, 53.48]); // central Manchester
+    const top = document.querySelector(".top").getBoundingClientRect().bottom;
+    const bottom = document.querySelector(".panel").getBoundingClientRect().top;
+    return p.y > top && p.y < bottom;
+  });
+  check(/Greater Manchester/.test(box) && /typical 2 bed/.test(box) && /Cheapest .+ Most expensive /.test(box), `county strip: ${box.replace(/×Details$/, "")}`);
+  check(dim.startsWith('["!"') && dim.includes("M14"), "rest of the map dimmed around Greater Manchester");
+  check(inView, "Greater Manchester fits in the clear space between the strip and the key");
+  await page.screenshot({ path: SHOTS + "phone-390-county-search.png" });
+  await page.click(".county-box >> text=Details");
+  await page.waitForFunction(() => document.querySelector(".rent-popup .pp-code")?.textContent === "Greater Manchester", null, { timeout: 20_000 });
+  const gm = await page.textContent(".rent-popup");
+  check(/County · England/.test(gm) && /Cheapest: .+Most expensive: /.test(gm) && /All \d+ rent areas/.test(gm), `Details card: ${gm.match(/\d+ postcode districts, \d+ rent areas/)?.[0]}`);
+  await page.click(".seg button:nth-child(3)");
+  check(/typical 3 bed/.test(await page.textContent(".rent-popup")) && /typical 3 bed/.test(await page.textContent(".county-box")), "card and strip follow the bedroom selector");
+  await page.click(".seg button:nth-child(2)");
+  await page.click(".rent-popup .maplibregl-popup-close-button");
+  check(await page.evaluate(() => JSON.stringify(window.__map.getFilter("county-dim")).startsWith('["!"')), "closing the card keeps the county highlighted");
+  await page.click(".county-box-close");
+  check(
+    (await page.evaluate(() => JSON.stringify(window.__map.getFilter("county-dim")).includes("~none"))) && !(await page.$(".county-box")),
+    "the strip's × clears the county",
+  );
+
+  await page.fill(".search input", "york");
+  await page.click(".search button[type=submit]");
+  await page.waitForSelector(".search-msg", { timeout: 5_000 });
+  const yorkMsg = await page.textContent(".search-msg");
+  const yorkSugg = await page.$$eval(".suggest li", (els) => els.length);
+  check(/Several counties match/.test(yorkMsg) && yorkSugg >= 3, `"york" asks which: ${yorkMsg}`);
+
+  for (const [q, title, extra] of [["Kent", "Kent", /£/], ["city of london", "City of London", /No data/]]) {
+    await page.fill(".search input", q);
+    await page.click(".search button[type=submit]");
+    await page.waitForFunction((t) => document.querySelector(".county-box strong")?.textContent === t, title, { timeout: 20_000 });
+    check(extra.test(await page.textContent(".county-box")), `"${q}" picks ${title}: ${(await page.textContent(".county-box")).replace(/×Details$/, "")}`);
+  }
+  await page.fill(".search input", "M14");
+  await page.click(".search button[type=submit]");
+  await page.waitForFunction(() => document.querySelector(".rent-popup .pp-code")?.textContent === "M14", null, { timeout: 20_000 });
+  check(!(await page.$(".county-box")), "a postcode search after a county clears the county");
 
   // Labels at city zoom, no popup: they fade in and are culled, never piled up.
   await page.click(".rent-popup .maplibregl-popup-close-button");
@@ -177,7 +256,7 @@ try {
   await page.click(".search button");
   await page.waitForFunction(() => /BT9/.test(document.querySelector(".rent-popup .pp-code")?.textContent ?? ""), null, { timeout: 20_000 });
   const popNI = await page.textContent(".rent-popup");
-  check(/Belfast/.test(popNI) && /July 2026/.test(popNI), "BT postcode shows Belfast BRMA, July 2026");
+  check(/Belfast/.test(popNI) && popNI.includes(monthLong(META.rentMonthNI)), `BT postcode shows Belfast BRMA, ${monthLong(META.rentMonthNI)}`);
   check(/Not available for Northern Ireland/.test(popNI), "NI popup explains there are no ethnicity figures");
 
   // Bad input.
@@ -214,7 +293,15 @@ try {
   await page.click(".walk-btn");
   const w1 = await walk("SW1A 1AA", "SW1A 0AA");
   check(w1.km > 1.0 && w1.km < 2.6 && /min on foot/.test(w1.text), `walk Buckingham Palace -> Parliament: ${w1.text?.split("→")[0]}`);
-  const route = await page.evaluate(async () => (await window.__map.getSource("walk").getData()).features);
+  // The route is drawn a frame after the result box appears; wait for it.
+  const route = await page.evaluate(async () => {
+    for (let i = 0; i < 50; i++) {
+      const f = (await window.__map.getSource("walk").getData()).features;
+      if (f.length) return f;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return [];
+  });
   check(route.length === 3 && route[0].geometry.coordinates.length > 10, `route and A/B markers drawn (${route[0]?.geometry.coordinates.length} points)`);
   await waitIdle();
   await page.screenshot({ path: SHOTS + "phone-390-walk.png" });

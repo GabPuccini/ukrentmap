@@ -33,8 +33,14 @@ The repository already contains the built data, so that is all you need. Python 
 - **Walking distance:** the walking-person button opens From and To boxes. Type two postcodes, press Go, and you get the shortest
   walking route on streets and footpaths, drawn on the map, with distance and time. It's worked out on the phone. See
   [Walking distance](#walking-distance).
+- **Counties:** ceremonial county borders are drawn darker than district borders, and county names show when zoomed out, giving way
+  to district codes from zoom 8. Each popup says which county the district is in. See [Counties](#counties).
 - Search: a full postcode (`SW1A 1AA`), a sector (`M14 5`) or a district (`CF10`). It flies there and opens the popup. Lookup runs
   on the device against the bundled postcode files. There is no geocoding service.
+- **County search:** type a county, and suggestions appear as you type ("Gre" offers Greater London and Greater Manchester; "york"
+  offers the four Yorkshires). Picking one fits the county into view with the rest of the map dimmed. A strip under the search bar
+  shows its typical rent (the median of its districts' averages, for the chosen bedroom count) and its cheapest and most expensive
+  rent areas. **Details** opens a card listing every rent area in the county. The strip's × clears it.
 - Data month is in the header: **September 2026** for Great Britain, **July 2026** for Northern Ireland (the latest ONS has).
 
 ## Data sources
@@ -51,6 +57,7 @@ Everything is free and open. No API keys, no runtime calls to anyone else's serv
 | Ethnic group, England & Wales | [ONS Census 2021, TS021](https://www.ons.gov.uk/datasets/TS021), output areas, via the [Nomis bulk download](https://www.nomisweb.co.uk/output/census/2021/census2021-ts021.zip) | Census Day 21 March 2021 | OGL v3.0 |
 | Ethnic group, Scotland | [Scotland's Census 2022, UV201](https://www.scotlandscensus.gov.uk/documents/2022-output-area-data/), output areas (National Records of Scotland) | Census Day 20 March 2022 | OGL v3.0 |
 | Postcode → census output area | ONS Postcode Directory (August 2026), GB rows only | Aug 2026 | OGL v3.0 |
+| Counties | [OS Boundary-Line](https://www.ordnancesurvey.co.uk/products/boundary-line), ceremonial counties layer | October 2026 | OGL v3.0 |
 | Walking network | [OpenStreetMap](https://www.openstreetmap.org/copyright), UK extract from the [OpenStreetMap France mirror](https://download.openstreetmap.fr/extracts/europe/), Northern Ireland left out | 7 November 2026 | ODbL 1.0 |
 | NI rent areas by postcode district | Northern Ireland Housing Executive, as compiled in [nick-bailey/Postcode-to-BRMA-lookup](https://github.com/nick-bailey/Postcode-to-BRMA-lookup) (OGL) | May 2024 | OGL v3.0 |
 | Map fonts | Noto Sans glyphs from [protomaps/basemaps-assets](https://github.com/protomaps/basemaps-assets) | | SIL OFL 1.1 |
@@ -107,6 +114,23 @@ The popup's "Who lives here" section shows the ethnic groups of the district's u
 These figures change once a decade, so they aren't part of the weekly refresh. `public/data/ethnicity.json` is built once by
 `npm run data:ethnicity` (`scripts/build_ethnicity.py`, about 3 minutes, mostly downloading the postcode lookup). Re-run it only to
 pick up newly created postcode districts.
+
+### Counties
+
+"County" here means the official ceremonial counties: England's 48 (including Greater London and the City of London), the 8 preserved
+counties of Wales (Gwent, Dyfed, Clwyd…) and Scotland's lieutenancy areas (Fife, Lanarkshire, City of Edinburgh…). That's 91 areas
+from the `boundary_line_ceremonial_counties` layer of OS Boundary-Line. Northern Ireland isn't covered by Boundary-Line, and it is
+drawn as one grey area anyway.
+
+- **On the map:** only the borders *between* counties are drawn (the coastline already is), darker than district borders, from the
+  same vector tiles. County names appear when zoomed out, bigger counties first, and fade out between zoom 8 and 9.5 as the
+  district codes fade in.
+- **In search:** see county search above. Counties are built on the device from the district data, so it works offline too.
+- **In the popup:** "County: Greater Manchester". It's the county holding most of the district's postcodes; a second county with at
+  least 10% is named too, e.g. "County: Shropshire (also Powys 26%)".
+- **Data:** `npm run data:counties` (`scripts/build_counties.py`) downloads Boundary-Line once (about 800 MB) and writes
+  `scripts/data/counties.geojson`, 2.9 MB, simplified as a whole so neighbouring counties still share exactly the same border. The
+  weekly refresh reads that file, so it never needs Boundary-Line. Re-run it only if county boundaries change.
 
 ### Walking distance
 
@@ -246,6 +270,12 @@ npm run build:pages && npm test
 - the map renders, the header shows the data month, the legend has £ stops, and there's no horizontal scroll
 - search: a postcode opens the right popup with the 1/2/3/4+ breakdown and source; district, NI and unknown postcodes are handled
 - census ethnicity: M14's five groups add up to 100%, EH1 shows Scotland's 2022 census, and NI explains why it has none
+- county search: "Gre" suggests both Greaters; picking Greater Manchester shows the strip, dims the rest and fits the county between
+  the strip and the key; Details opens the card; both follow the bedroom selector; the × clears it; "york" asks which Yorkshire;
+  Kent and City of London (no data) work by name; a postcode search afterwards clears the county
+- counties: borders and names drawn at UK zoom, northern England's counties named at regional zoom, and M14 and EH1 popups
+  naming Greater Manchester and City of Edinburgh
+- expected rents and months are read from the built data, so the weekly refresh never breaks the test
 - walking: Buckingham Palace to Parliament is a sensible distance with the route and A/B markers drawn, a Manchester walk crosses
   tiles, an NI postcode and a too-far walk get clear messages, closing clears the route, and the route works again offline
 - the bedroom selector and colour-blind toggle repaint the map and the open popup
@@ -276,13 +306,15 @@ lib/
   walk/router.ts      snapping to the nearest path and the A* route search
 public/
   data/               built data (committed): districts.pmtiles, districts.json, ethnicity.json, labels.geojson, ni.geojson,
-                      meta.json, pc/*.txt, walk/ (walking network tiles, ODbL)
+                      meta.json, county-labels.geojson, pc/*.txt, walk/ (walking network tiles, ODbL)
   fonts/              glyphs for map labels
   icons/              app icons (scripts/make_icons.py)
   sw.js               service worker (stamped with a content hash at build)
   manifest.webmanifest  robots.txt
 scripts/
-  fetch_data.py  build_data.py  data_changed.py  build_ethnicity.py  build_walk.py  ni_outcode_brma.csv  requirements.txt
+  fetch_data.py  build_data.py  data_changed.py  build_ethnicity.py  build_walk.py  build_counties.py
+  ni_outcode_brma.csv  requirements.txt
+  data/counties.geojson  ceremonial counties (from build_counties.py), read by build_data.py
   postbuild.mjs       writes the precache list and version into out/sw.js
   copy-vendor.mjs     copies MapLibre's worker into public/vendor/ (MapLibre 6 needs setWorkerUrl under a bundler)
   serve-out.mjs       local static server with byte ranges, for preview and tests

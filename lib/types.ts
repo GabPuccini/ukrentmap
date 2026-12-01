@@ -27,6 +27,10 @@ export interface District {
   ra: string;
   /** split across rent areas, [name, percent of postcodes], when more than one */
   sh?: [string, number][];
+  /** ceremonial county holding most of its postcodes */
+  ct: string;
+  /** a second county with at least 10% of its postcodes: [name, percent] */
+  cts?: [string, number][];
   /** label point [lng, lat] */
   p: [number, number];
   /** bounding box [w, s, e, n], absent for districts with no land polygon */
